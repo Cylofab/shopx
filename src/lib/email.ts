@@ -8,6 +8,8 @@ const transporter = nodemailer.createTransport({
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
+  logger: process.env.NODE_ENV !== "production",
+  debug: process.env.NODE_ENV !== "production",
 });
 
 export async function sendVerificationEmail(to: string, token: string): Promise<void> {
@@ -22,10 +24,12 @@ export async function sendVerificationEmail(to: string, token: string): Promise<
 
 export async function sendPasswordResetEmail(to: string, token: string): Promise<void> {
   const url = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/reset-password?token=${token}`;
-  await transporter.sendMail({
+  console.log(`[email] sending password reset to ${to}: ${url}`);
+  const info = await transporter.sendMail({
     from: `"ShopX" <${process.env.SMTP_USER}>`,
     to,
     subject: "Reset your password",
     html: `<p>Click <a href="${url}">here</a> to reset your password. This link expires in 1 hour.</p>`,
   });
+  console.log(`[email] sent ${info.messageId} response=${info.response}`);
 }

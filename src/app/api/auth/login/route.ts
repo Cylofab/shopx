@@ -50,6 +50,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ token, user: userData });
   } catch (error) {
     console.error("Login error:", error);
-    return NextResponse.json({ error: "Login failed" }, { status: 500 });
+    const message = error instanceof Error ? error.message : "Login failed";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
