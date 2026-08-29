@@ -4,10 +4,10 @@ import { useState, useEffect, useRef } from "react";
 import { Sale } from "@/lib/types";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import ReceiptComponent from "@/components/Receipt";
-import { Search, Receipt, Eye, Printer } from "lucide-react";
+import Invoice from "@/components/documents/Invoice";
+import { generatePdfFromElement } from "@/lib/pdf";
+import { Search, Receipt, Eye, Printer, FileText } from "lucide-react";
 import toast from "react-hot-toast";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
 import { useAuth } from "@/contexts/AuthContext";
 
 const PAGE_SIZE = 20;
@@ -20,6 +20,7 @@ export default function SalesPage() {
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
   const [lastDoc, setLastDoc] = useState<any>(null);
   const [hasMore, setHasMore] = useState(true);
+  const [docType, setDocType] = useState<"receipt" | "invoice">("receipt");
   const receiptRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -51,17 +52,16 @@ export default function SalesPage() {
     }
   };
 
-  const printReceipt = async () => {
+  const printReceipt = async (format: "80mm" | "A4" = "80mm") => {
     if (!receiptRef.current) return;
     try {
-      const canvas = await html2canvas(receiptRef.current);
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF({ unit: "mm", format: [80, canvas.height * 0.26] });
-      pdf.addImage(imgData, "PNG", 0, 0, 80, canvas.height * 0.26);
-      pdf.save(`receipt-${selectedSale?.receiptNumber || "print"}.pdf`);
-      toast.success("Receipt downloaded");
+      await generatePdfFromElement(receiptRef.current, {
+        format,
+        filename: `${format === "A4" ? "invoice" : "receipt"}-${selectedSale?.receiptNumber || "print"}.pdf`,
+      });
+      toast.success(format === "A4" ? "Invoice downloaded" : "Receipt downloaded");
     } catch (err) {
-      toast.error("Failed to generate receipt");
+      toast.error("Failed to generate document");
     }
   };
 
@@ -202,27 +202,55 @@ export default function SalesPage() {
               </button>
             </div>
 
+            <div className="flex gap-2 mb-3 justify-center">
+              <button onClick={()=>setDocType("receipt")} className={`px-3 py-1.5 rounded text-sm ${docType==="receipt"?"bg-slate-900 text-white":"bg-slate-100"}`}>Thermal Receipt</button>
+              <button onClick={()=>setDocType("invoice")} className={`px-3 py-1.5 rounded text-sm ${docType==="invoice"?"bg-slate-900 text-white":"bg-slate-100"}`}>A4 Invoice</button>
+            </div>
             <div ref={receiptRef}>
-              <ReceiptComponent
-                items={selectedSale.items}
-                subtotal={selectedSale.subtotal}
-                tax={selectedSale.tax}
-                discount={selectedSale.discount}
-                total={selectedSale.total}
-                paymentMethod={selectedSale.paymentMethod}
-                receiptNumber={selectedSale.receiptNumber}
-                customerName={selectedSale.customerName}
-                date={selectedSale.createdAt?.toString()}
-              />
+              {docType==="receipt" ? (
+                <ReceiptComponent
+                  items={selectedSale.items}
+                  subtotal={selectedSale.subtotal}
+                  tax={selectedSale.tax}
+                  discount={selectedSale.discount}
+                  total={selectedSale.total}
+                  paymentMethod={selectedSale.paymentMethod}
+                  receiptNumber={selectedSale.receiptNumber}
+                  customerName={selectedSale.customerName}
+                  date={selectedSale.createdAt?.toString()}
+                />
+              ) : (
+                <Invoice
+                  receiptNumber={selectedSale.receiptNumber}
+                  date={selectedSale.createdAt?.toString()}
+                  customerName={selectedSale.customerName}
+                  items={selectedSale.items}
+                  subtotal={selectedSale.subtotal}
+                  tax={selectedSale.tax}
+                  discount={selectedSale.discount}
+                  total={selectedSale.total}
+                  paymentMethod={selectedSale.paymentMethod}
+                  cashierName={selectedSale.cashierName}
+                />
+              )}
             </div>
 
-            <button
-              onClick={printReceipt}
-              className="w-full mt-4 flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition"
-            >
-              <Printer className="h-5 w-5" />
-              Download Receipt
-            </button>
+            <div className="grid grid-cols-2 gap-3 mt-4">
+              <button
+                onClick={()=>printReceipt("80mm")}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition"
+              >
+                <Printer className="h-5 w-5" />
+                Receipt (80mm)
+              </button>
+              <button
+                onClick={()=>printReceipt("A4")}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition"
+              >
+                <FileText className="h-5 w-5" />
+                Invoice (A4)
+              </button>
+            </div>
           </div>
         </div>
       )}

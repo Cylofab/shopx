@@ -3,7 +3,9 @@ import { getDataSource } from "@/lib/datasource";
 import { Sale } from "@/lib/entities/Sale";
 import { Plu } from "@/lib/entities/Plu";
 import { Vip } from "@/lib/entities/Vip";
+import { StockLedger } from "@/lib/entities/StockLedger";
 import { getAuthUser } from "@/lib/auth";
+import { buildSalePosting, createJournalEntry, generateId } from "@/lib/erp/posting";
 
 export async function GET(req: NextRequest) {
   const user = getAuthUser(req);
@@ -52,15 +54,26 @@ export async function POST(req: NextRequest) {
   const user = getAuthUser(req);
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const ds = await getDataSource();
+  const queryRunner = ds.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
   try {
     const body = await req.json();
-    const ds = await getDataSource();
-
     const id = Date.now().toString(36) + Math.random().toString(36).substring(2, 10);
     const now = new Date().toISOString();
 
-    const saleRepo = ds.getRepository(Sale);
-    const sale = saleRepo.create({
+    // basic validation
+    if (!body.items || !Array.isArray(body.items) || body.items.length === 0) {
+      await queryRunner.rollbackTransaction();
+      return NextResponse.json({ error: "Cart empty" }, { status: 400 });
+    }
+    if (typeof body.total !== "number" || body.total < 0) {
+      await queryRunner.rollbackTransaction();
+      return NextResponse.json({ error: "Invalid total" }, { status: 400 });
+    }
+
+    await queryRunner.manager.getRepository(Sale).insert({
       id,
       receiptNumber: body.receiptNumber,
       itemsJson: JSON.stringify(body.items),
@@ -69,31 +82,53 @@ export async function POST(req: NextRequest) {
       discount: body.discount || 0,
       total: body.total,
       paymentMethod: body.paymentMethod,
-      customerId: body.customerId || null,
-      customerName: body.customerName || null,
+      customerId: body.customerId || undefined,
+      customerName: body.customerName || undefined,
       cashierId: user.userId,
       cashierName: user.name,
       createdAt: now,
       shopId: user.shopId ?? undefined,
-    });
+    } as Sale);
 
-    await saleRepo.save(sale);
+    // compute COGS from PLU costPrice
+    let cogs = 0;
+    for (const item of body.items) {
+      const plu = await queryRunner.manager.getRepository(Plu).findOne({ where: { pluCode: item.productId } as never });
+      const unitCost = plu?.costPrice ?? plu?.purchasePrice ?? 0;
+      cogs += (unitCost || 0) * (item.quantity || 0);
+    }
 
-    const pluRepo = ds.getRepository(Plu);
+    // update stock + stock ledger
     for (const item of body.items || []) {
-      await pluRepo
+      await queryRunner.manager
         .createQueryBuilder()
         .update(Plu)
         .set({ stock: () => "stock - :qty" })
         .where("pluCode = :id AND stock >= :qty", { id: item.productId, qty: item.quantity })
         .setParameters({ qty: item.quantity, id: item.productId })
         .execute();
+      // ledger entry
+      try {
+        await queryRunner.manager.getRepository(StockLedger).insert({
+          id: generateId(),
+          pluCode: item.productId,
+          qtyDelta: -Math.abs(item.quantity),
+          costDelta: undefined,
+          reason: "SALE",
+          refId: id,
+          shopId: user.shopId ?? undefined,
+          createdAt: now,
+          createdBy: user.userId,
+        } as StockLedger);
+      } catch (e) {
+        // ignore if table not yet migrated
+        console.warn("StockLedger insert skipped", e);
+      }
     }
 
     if (body.customerId) {
-      const vipRepo = ds.getRepository(Vip);
       const points = Math.floor(body.total / 10);
-      await vipRepo
+      await queryRunner.manager
         .createQueryBuilder()
         .update(Vip)
         .set({ memberPoints: () => "NVL(member_points, 0) + :pts" })
@@ -102,9 +137,40 @@ export async function POST(req: NextRequest) {
         .execute();
     }
 
+    // double-entry posting (best-effort; if COA missing, log and continue)
+    if (user.shopId) {
+      try {
+        const lines = buildSalePosting({
+          total: body.total,
+          subtotal: body.subtotal,
+          discount: body.discount || 0,
+          tax: body.tax || 0,
+          cogs,
+          paymentMethod: body.paymentMethod,
+          customerId: body.customerId,
+        });
+        await createJournalEntry(queryRunner.manager, {
+          shopId: user.shopId,
+          entryDate: now,
+          reference: id,
+          referenceType: "SALE",
+          description: `POS sale ${body.receiptNumber || id}`,
+          createdBy: user.userId,
+          lines,
+        });
+      } catch (postErr) {
+        console.warn("Ledger posting skipped:", postErr);
+        // do not rollback sale; allow POS to succeed even if ledger fails (until migration applied)
+      }
+    }
+
+    await queryRunner.commitTransaction();
     return NextResponse.json({ id }, { status: 201 });
   } catch (err) {
+    await queryRunner.rollbackTransaction();
     console.error("Sales POST error:", err);
     return NextResponse.json({ error: "Failed to create sale" }, { status: 500 });
+  } finally {
+    await queryRunner.release();
   }
 }
