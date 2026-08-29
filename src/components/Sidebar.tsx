@@ -12,6 +12,11 @@ import {
   Store,
   Building2,
   Shield,
+  BarChart3,
+  BookOpen,
+  Truck,
+  FileText,
+  Warehouse,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -24,11 +29,19 @@ export default function Sidebar() {
   const isSuperAdmin = user.role === "super_admin";
   const isCashier = user.role === "cashier";
 
+  const baseErp = [
+    { href: "/erp", label: "ERP Overview", icon: BarChart3 },
+    { href: "/erp/journal", label: "Journal", icon: BookOpen },
+    { href: "/erp/reports", label: "Reports", icon: FileText },
+    { href: "/erp/suppliers", label: "Suppliers", icon: Truck },
+    { href: "/erp/purchase-orders", label: "Purchases", icon: Warehouse },
+  ];
   const navItems = isSuperAdmin
     ? [
         { href: "/super-admin", label: "Super Admin", icon: Shield },
         { href: "/super-admin/shops", label: "Shops", icon: Building2 },
         { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+        { href: "/erp", label: "ERP", icon: BarChart3 },
         { href: "/products", label: "Products", icon: Package },
         { href: "/customers", label: "Customers", icon: Users },
         { href: "/sales", label: "Sales", icon: Receipt },
@@ -45,6 +58,7 @@ export default function Sidebar() {
           { href: "/products", label: "Products", icon: Package },
           { href: "/customers", label: "Customers", icon: Users },
           { href: "/sales", label: "Sales", icon: Receipt },
+          ...baseErp,
         ];
 
   return (
