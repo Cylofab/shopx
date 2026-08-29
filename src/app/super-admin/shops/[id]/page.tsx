@@ -11,7 +11,7 @@ type Shop = {
 };
 
 type Staff = {
-  id: string; email: string; name: string; role: string; isActive: boolean; twofaEnabled: boolean; emailVerified: boolean;
+  id: string; email: string; name: string; role: string; shopId: string; isActive: boolean; twofaEnabled: boolean; emailVerified: boolean;
 };
 
 export default function ShopDetailPage() {
@@ -43,7 +43,7 @@ export default function ShopDetailPage() {
       fetchShop();
       fetchStaff();
     }
-  }, [user, params.id, getToken]);
+  }, [user, params.id]);
 
   async function fetchShop() {
     try {
@@ -61,7 +61,7 @@ export default function ShopDetailPage() {
       const res = await fetch("/api/staff", { headers: { Authorization: `Bearer ${getToken()}` } });
       if (res.ok) {
         const all: Staff[] = await res.json();
-        setStaff(all.filter((s) => s.role !== "super_admin"));
+        setStaff(all.filter((s) => s.shopId === params.id && s.role !== "super_admin"));
       }
     } catch {}
   }

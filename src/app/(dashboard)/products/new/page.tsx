@@ -32,7 +32,7 @@ export default function NewProductPage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="space-y-6">
       <div className="flex items-center gap-3">
         <Link href="/products" className="p-2 hover:bg-slate-100 rounded-lg">
           <ArrowLeft className="h-5 w-5 text-slate-600" />

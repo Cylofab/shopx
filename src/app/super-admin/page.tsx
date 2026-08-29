@@ -35,7 +35,7 @@ export default function SuperAdminPage() {
       } catch {}
     }
     if (user?.role === "super_admin") fetchStats();
-  }, [user, getToken]);
+  }, [user]);
 
   if (loading || !user) return null;
 

@@ -28,12 +28,14 @@ export default function ShopsPage() {
   }, [user, loading, router]);
 
   useEffect(() => {
-    fetchShops();
-  }, [user, getToken]);
+    if (user?.role === "super_admin") fetchShops();
+  }, [user]);
 
   async function fetchShops() {
     try {
-      const res = await fetch("/api/shops", { headers: { Authorization: `Bearer ${getToken()}` } });
+      const token = getToken();
+      if (!token) return;
+      const res = await fetch("/api/shops", { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setShops(await res.json());
     } catch {} finally {
       setFetching(false);
