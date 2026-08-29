@@ -5,7 +5,12 @@ import { getAuthUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   const user = getAuthUser(req);
-  if (!user || user.role !== "super_admin") {
+  if (!user) {
+    console.error("Shops GET: no authenticated user");
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (user.role !== "super_admin") {
+    console.error("Shops GET: user role is", user.role, "expected super_admin");
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -50,18 +55,16 @@ export async function POST(req: NextRequest) {
     const id = Date.now().toString(36) + Math.random().toString(36).substring(2, 10);
     const now = new Date().toISOString();
 
-    const shop = shopRepo.create({
+    await shopRepo.insert({
       id,
       name,
-      email: email || null,
-      phone: phone || null,
-      address: address || null,
+      email: email || undefined,
+      phone: phone || undefined,
+      address: address || undefined,
       isActive: 1,
       createdAt: now,
       updatedAt: now,
     });
-
-    await shopRepo.save(shop);
     return NextResponse.json({ id }, { status: 201 });
   } catch (error) {
     console.error("Create shop error:", error);

@@ -76,11 +76,11 @@ export async function POST(req: NextRequest) {
     const verificationToken = crypto.randomBytes(32).toString("hex");
     const now = new Date().toISOString();
 
-    const newUser = userRepo.create({
+    await userRepo.insert({
       id,
       email: email.toLowerCase(),
       passwordHash,
-      name: name || null,
+      name: name || undefined,
       role: targetRole,
       shopId: targetShopId,
       emailVerificationToken: verificationToken,
@@ -88,8 +88,6 @@ export async function POST(req: NextRequest) {
       createdAt: now,
       updatedAt: now,
     });
-
-    await userRepo.save(newUser);
 
     try {
       await sendVerificationEmail(email, verificationToken);

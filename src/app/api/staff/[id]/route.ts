@@ -24,7 +24,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const now = new Date().toISOString();
 
     await userRepo.update({ id: params.id }, {
-      name: name || null,
+      name: name || undefined,
       isActive: isActive !== false ? 1 : 0,
       updatedAt: now,
     });

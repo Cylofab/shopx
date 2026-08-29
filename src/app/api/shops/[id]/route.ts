@@ -44,10 +44,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const shopRepo = ds.getRepository(Shop);
 
     await shopRepo.update({ id: params.id }, {
-      name: name || null,
-      email: email || null,
-      phone: phone || null,
-      address: address || null,
+      name: name || undefined,
+      email: email || undefined,
+      phone: phone || undefined,
+      address: address || undefined,
       isActive: isActive ? 1 : 0,
       updatedAt: now,
     });

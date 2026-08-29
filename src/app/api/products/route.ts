@@ -53,19 +53,17 @@ export async function POST(req: NextRequest) {
     const id = body.barcode || Date.now().toString(36) + Math.random().toString(36).substring(2, 10);
     const now = new Date().toISOString();
 
-    const plu = pluRepo.create({
+    await pluRepo.insert({
       pluCode: id,
       pluName: body.name,
       defaultPrice: body.price,
       costPrice: body.cost || 0,
       stock: body.stock || 0,
-      department: body.category || null,
+      department: body.category || undefined,
       shopId: user.shopId ?? undefined,
       modifiedBy: user.name,
       modifiedAt: now,
     });
-
-    await pluRepo.save(plu);
     return NextResponse.json({ id }, { status: 201 });
   } catch (err) {
     console.error("Products POST error:", err);

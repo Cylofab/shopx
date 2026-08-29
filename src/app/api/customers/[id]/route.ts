@@ -44,8 +44,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     await vipRepo.update({ vipCard: params.id }, {
       vipName: body.name,
-      vipPhone: body.phone || null,
-      vipAddress: body.address || null,
+      vipPhone: body.phone || undefined,
+      vipAddress: body.address || undefined,
     });
 
     return NextResponse.json({ success: true });

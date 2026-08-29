@@ -46,17 +46,15 @@ export async function POST(req: NextRequest) {
 
     const id = Date.now().toString(36) + Math.random().toString(36).substring(2, 10);
 
-    const vip = vipRepo.create({
+    await vipRepo.insert({
       vipCard: id,
       vipName: body.name,
-      vipPhone: body.phone || null,
-      vipAddress: body.address || null,
+      vipPhone: body.phone || undefined,
+      vipAddress: body.address || undefined,
       memberPoints: "0",
       shopId: user.shopId ?? undefined,
       addedBy: user.name,
     });
-
-    await vipRepo.save(vip);
     return NextResponse.json({ id }, { status: 201 });
   } catch (err) {
     console.error("Customers POST error:", err);
