@@ -1,37 +1,37 @@
 import { Entity, PrimaryColumn, Column } from "typeorm";
 
-@Entity({ name: "department" })
+@Entity({ name: "DEPARTMENT" })
 export class Department {
   @PrimaryColumn({ name: "INDEX", type: "number" })
   id!: number;
 
-  @Column({ name: "name", type: "varchar2", length: 255, nullable: true })
+  @Column({ name: "NAME", type: "varchar2", length: 255, nullable: true })
   name?: string;
 
-  @Column({ name: "discount1_yes_2_no", type: "number", nullable: true })
+  @Column({ name: "DISCOUNT1_YES_2_NO", type: "number", nullable: true })
   discount?: number;
 
-  @Column({ name: "service_fee1_yes_2_no", type: "number", nullable: true })
+  @Column({ name: "SERVICE_FEE1_YES_2_NO", type: "number", nullable: true })
   serviceFee?: number;
 
-  @Column({ name: "zoom_in_print1_yes_2_no", type: "number", nullable: true })
+  @Column({ name: "ZOOM_IN_PRINT1_YES_2_NO", type: "number", nullable: true })
   zoomInPrint?: number;
 
-  @Column({ name: "stock_manage1_no_2_yes", type: "number", nullable: true })
+  @Column({ name: "STOCK_MANAGE1_NO_2_YES", type: "number", nullable: true })
   stockManage?: number;
 
-  @Column({ name: "department_group", type: "number", nullable: true })
+  @Column({ name: "DEPARTMENT_GROUP", type: "number", nullable: true })
   departmentGroup?: number;
 
-  @Column({ name: "tax_index", type: "number", nullable: true })
+  @Column({ name: "TAX_INDEX", type: "number", nullable: true })
   taxIndex?: number;
 
-  @Column({ name: "multi_price0_default_price_1_multi_price", type: "number", nullable: true })
+  @Column({ name: "MULTI_PRICE0_DEFAULT_PRICE_1_MULTI_PRICE", type: "number", nullable: true })
   multiPrice?: number;
 
-  @Column({ name: "get_weight_value0_no_1_yes", type: "number", nullable: true })
+  @Column({ name: "GET_WEIGHT_VALUE0_NO_1_YES", type: "number", nullable: true })
   getWeightValue?: number;
 
-  @Column({ name: "shop_id", type: "varchar2", length: 64, nullable: true })
+  @Column({ name: "SHOP_ID", type: "varchar2", length: 64, nullable: true })
   shopId?: string;
 }

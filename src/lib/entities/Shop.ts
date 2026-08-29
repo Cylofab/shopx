@@ -1,28 +1,28 @@
 import { Entity, Column, PrimaryColumn, OneToMany } from "typeorm";
 
-@Entity({ name: "shops" })
+@Entity({ name: "SHOPS" })
 export class Shop {
-  @PrimaryColumn({ name: "id", type: "varchar2", length: 64 })
+  @PrimaryColumn({ name: "ID", type: "varchar2", length: 64 })
   id!: string;
 
-  @Column({ name: "name", type: "varchar2", length: 255 })
+  @Column({ name: "NAME", type: "varchar2", length: 255 })
   name!: string;
 
-  @Column({ name: "email", type: "varchar2", length: 255, nullable: true })
+  @Column({ name: "EMAIL", type: "varchar2", length: 255, nullable: true })
   email?: string;
 
-  @Column({ name: "phone", type: "varchar2", length: 50, nullable: true })
+  @Column({ name: "PHONE", type: "varchar2", length: 50, nullable: true })
   phone?: string;
 
-  @Column({ name: "address", type: "varchar2", length: 500, nullable: true })
+  @Column({ name: "ADDRESS", type: "varchar2", length: 500, nullable: true })
   address?: string;
 
-  @Column({ name: "is_active", type: "number", default: 1 })
+  @Column({ name: "IS_ACTIVE", type: "number", default: 1 })
   isActive!: number;
 
-  @Column({ name: "created_at", type: "varchar2", length: 30, nullable: true })
+  @Column({ name: "CREATED_AT", type: "varchar2", length: 30, nullable: true })
   createdAt?: string;
 
-  @Column({ name: "updated_at", type: "varchar2", length: 30, nullable: true })
+  @Column({ name: "UPDATED_AT", type: "varchar2", length: 30, nullable: true })
   updatedAt?: string;
 }
