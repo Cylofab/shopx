@@ -30,6 +30,15 @@ return new class extends Migration
             $table->index(['business_id', 'catalog_version']);
         });
 
+        // Products made before versions existed get numbers too, or tills (which ask for "after 0") would never see them.
+        foreach (DB::table('businesses')->pluck('id') as $businessId) {
+            $n = 0;
+            foreach (DB::table('product_variants')->where('business_id', $businessId)->orderBy('created_at')->orderBy('id')->pluck('id') as $variantId) {
+                DB::table('product_variants')->where('id', $variantId)->update(['catalog_version' => ++$n]);
+            }
+            DB::table('businesses')->where('id', $businessId)->update(['catalog_version' => $n]);
+        }
+
         Schema::table('lic_devices', function (Blueprint $table) {
             $table->unsignedSmallInteger('number')->nullable();
             $table->unique(['licence_id', 'number']);
