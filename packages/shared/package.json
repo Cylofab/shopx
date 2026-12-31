@@ -1,0 +1,11 @@
+{
+  "name": "@shopx/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Code shared by the web app and the till: money rounding, licence types.",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "_comment": "Shared by web (LicenceStateRule.php) and till (licence.rs). pass_expires_at null = server-side check.",
+  "defaults": { "grace_days": 14, "warning_days": 14, "pass_warning_days": 7, "is_trial": false, "suspended": false },
+  "cases": [
+    { "name": "well before end", "now": "2027-01-01T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": null, "want": "active" },
+    { "name": "inside licence warning window", "now": "2027-01-20T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": null, "want": "warning" },
+    { "name": "licence ended, in grace", "now": "2027-02-05T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": null, "want": "grace" },
+    { "name": "exactly at licence end", "now": "2027-01-31T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": null, "want": "grace" },
+    { "name": "grace over", "now": "2027-02-20T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": null, "want": "limited" },
+    { "name": "trial ended goes straight to limited", "now": "2027-02-05T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": null, "is_trial": true, "want": "limited" },
+    { "name": "suspended", "now": "2027-01-01T00:00:00Z", "licence_ends_at": "2027-06-30T00:00:00Z", "pass_expires_at": null, "suspended": true, "want": "limited" },
+    { "name": "till fresh pass", "now": "2027-01-01T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": "2027-01-25T00:00:00Z", "want": "active" },
+    { "name": "till, licence ending soon", "now": "2027-01-19T00:00:00Z", "licence_ends_at": "2027-01-31T00:00:00Z", "pass_expires_at": "2027-01-25T00:00:00Z", "want": "warning" },
+    { "name": "till offline, pass expiring soon", "now": "2027-01-10T00:00:00Z", "licence_ends_at": "2027-06-30T00:00:00Z", "pass_expires_at": "2027-01-15T00:00:00Z", "want": "warning" },
+    { "name": "till offline, pass expired, in grace", "now": "2027-01-20T00:00:00Z", "licence_ends_at": "2027-06-30T00:00:00Z", "pass_expires_at": "2027-01-15T00:00:00Z", "want": "grace" },
+    { "name": "till offline 44+ days", "now": "2027-02-01T00:00:00Z", "licence_ends_at": "2027-06-30T00:00:00Z", "pass_expires_at": "2027-01-15T00:00:00Z", "want": "limited" },
+    { "name": "trial till offline keeps grace before trial end", "now": "2027-01-20T00:00:00Z", "licence_ends_at": "2027-06-30T00:00:00Z", "pass_expires_at": "2027-01-15T00:00:00Z", "is_trial": true, "want": "grace" }
+  ]
+}
