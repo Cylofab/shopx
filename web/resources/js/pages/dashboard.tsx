@@ -114,7 +114,7 @@ export default function Dashboard(props: Props) {
                         <section className="space-y-3 rounded-xl border p-4">
                             <h3 className="text-sm font-medium">Last 7 days</h3>
                             <div
-                                className="flex h-40 items-end gap-2"
+                                className="flex h-40 gap-2"
                                 role="img"
                                 aria-label="Sales per day for the last 7 days"
                             >
@@ -122,14 +122,17 @@ export default function Dashboard(props: Props) {
                                     <div
                                         key={d.day}
                                         className="flex flex-1 flex-col items-center gap-1"
+                                        title={`${d.day}: ${money(d.total_minor)}`}
                                     >
-                                        <div
-                                            className="w-full rounded-t bg-emerald-600/80"
-                                            style={{
-                                                height: `${Math.max(2, (d.total_minor / best) * 100)}%`,
-                                            }}
-                                            title={`${d.day}: ${money(d.total_minor)}`}
-                                        />
+                                        {/* The bar area takes the column's height, so a bar's percentage has something to measure. */}
+                                        <div className="flex w-full flex-1 items-end">
+                                            <div
+                                                className="w-full rounded-t bg-emerald-600/80"
+                                                style={{
+                                                    height: `${Math.max(2, (d.total_minor / best) * 100)}%`,
+                                                }}
+                                            />
+                                        </div>
                                         <span className="text-xs text-muted-foreground">
                                             {new Date(
                                                 `${d.day}T00:00:00`,
