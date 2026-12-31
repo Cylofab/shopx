@@ -48,17 +48,20 @@ and approve the written code with `php artisan licence:approve <code> <business-
 - `Domain/Business/BusinessProvisioner` creates a business ready to sell. Registration (`Actions/Fortify/CreateNewUser`) calls it and issues a trial licence.
 - `Authorization/`: `Permission` enum values are gate abilities (`Gate::before` in `AppServiceProvider`); roles have three parts: `web_permissions`, `phone_permissions`, `approvals` (`ApprovalAction`, `ApprovalMethod`). `'*'` = all.
 - `Licensing/`: kept separate from business data (`lic_*` tables, no FKs into business tables) so it can move to its own service. `LicenceSigner` (Ed25519; swap `SodiumLicenceSigner` for KMS/HSM in production), `PassIssuer` (token `b64url(json).b64url(sig)` over `"shopx-pass:v1:"+body`), `DeviceActivation` (code / offline request code / renew, till limit), `LicenceStateRule`, `Http/VerifyDeviceSignature` (device-signed requests, single-use nonces).
-- Routes: `routes/web.php` (Inertia, session auth), `routes/api.php` (`/api/till/*`, no session).
+- `Domain/Catalog/`: `ProductCatalog` (create and edit single-variant products, receive stock and post its journal), `CatalogVersion` (per-business counter, bumped under a row lock inside a transaction; every variant change stamps `product_variants.catalog_version`), `CatalogFeed` (the till's paged "changes after version N").
+- `Domain/Sales/SaleRecorder` turns a till sale (`SalePayload`) into `sales` / `sale_lines` / `sale_payments` (append-only), stock movements and one journal entry. It works out every figure again and flags differences (`flags` json + `flagged` bool). The sale id is the till's UUIDv7: same id + same hash = `duplicate`, a different hash = `conflict`.
+- Routes: `routes/web.php` (Inertia, session auth), `routes/api.php` (`/api/till/*`, no session). Device-signed till sync: `POST /api/till/catalog {since, limit}` (active devices only) and `POST /api/till/sales {sales: [≤100]}` (per-sale status `accepted|duplicate|conflict|rejected`; a blocked till may still deliver its sales). Devices get a number per licence, so receipt numbers read `MAIN-01-000123`.
 
 ## Till architecture (`till/src-tauri/src/`)
 
-`identity.rs` (device Ed25519 key in the OS keyring via `secrets.rs`), `licence.rs` (pass verification, state rule, clock check, apply-at-register-close), `store.rs` (SQLCipher DB with kv + outbox; key in the keyring), `api.rs` (licence server client, rustls), `core.rs` (`TillCore` state), `lib.rs` (Tauri commands). Screens (`till/src/`) call commands only. The CSP blocks network access from the webview; all network traffic goes through Rust.
+`identity.rs` (device Ed25519 key in the OS keyring via `secrets.rs`), `licence.rs` (pass verification, state rule, clock check, apply-at-register-close), `store.rs` (SQLCipher DB with kv + outbox; key in the keyring), `api.rs` (licence server client, rustls), `core.rs` (`TillCore` state, `sync` = push outbox then pull catalog pages), `money.rs` (rounding twin), `pos.rs` (catalog tables, lookup/search, `quote` prices the cart, `complete_sale` writes the sale and its outbox row in one transaction, receipts, sync status), `lib.rs` (Tauri commands). Prices are worked out in Rust only; the sale screen shows what `quote_cart` returns. Screens (`till/src/`) call commands only. The CSP blocks network access from the webview; all network traffic goes through Rust.
 
 The vendor public key is compiled in from `SHOPX_VENDOR_PUBLIC_KEY`. Without it, the till reports Unactivated.
 
 ## Cross-language contracts (change both sides together)
 
-- Money rounding: `web/app/Support/Money.php` ⇄ `packages/shared/src/money.ts`, fixture `money-vectors.json`.
+- Money rounding: `web/app/Support/Money.php` ⇄ `packages/shared/src/money.ts` ⇄ `till/src-tauri/src/money.rs`, fixture `money-vectors.json`.
+- Sale sync: `SalePayload.php` / `SaleRecorder.php` / `CatalogFeed.php` ⇄ `pos.rs` (`CatalogPage`, outbox payload) and `api.rs`. The till's line totals must match the server's or bills get flagged `total_differs`.
 - Licence state: `LicenceStateRule.php` ⇄ `licence.rs::evaluate`, fixture `licence-state-vectors.json`.
 - Pass and device-request signatures: `PassIssuer.php`, `VerifyDeviceSignature.php` ⇄ `licence.rs`, `identity.rs`, fixture `pass-vector.json` (regenerate: `UPDATE_FIXTURES=1 php artisan test --filter=cross_language`).
 
