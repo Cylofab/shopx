@@ -1,5 +1,11 @@
 import { Link } from '@inertiajs/react';
-import { LayoutGrid, MonitorSmartphone } from 'lucide-react';
+import {
+    LayoutGrid,
+    MonitorSmartphone,
+    Package,
+    Receipt,
+    Users,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
@@ -15,6 +21,9 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as devicesIndex } from '@/routes/devices';
+import { index as productsIndex } from '@/routes/products';
+import { index as salesIndex } from '@/routes/sales';
+import { index as staffIndex } from '@/routes/staff';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
@@ -22,6 +31,21 @@ const mainNavItems: NavItem[] = [
         title: 'Dashboard',
         href: dashboard(),
         icon: LayoutGrid,
+    },
+    {
+        title: 'Products',
+        href: productsIndex(),
+        icon: Package,
+    },
+    {
+        title: 'Sales',
+        href: salesIndex(),
+        icon: Receipt,
+    },
+    {
+        title: 'Staff',
+        href: staffIndex(),
+        icon: Users,
     },
     {
         title: 'Tills and devices',

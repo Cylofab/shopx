@@ -83,4 +83,15 @@ final class DeviceController extends Controller
 
         return back()->with('success', "{$device->name} is blocked. It stops at its next contact.");
     }
+
+    public function unblock(Request $request, Device $device, DeviceActivation $activation): RedirectResponse
+    {
+        Gate::authorize(Permission::DevicesManage->value);
+        $licence = LicenceLookup::forBusiness($this->current->idOrFail());
+        abort_unless($device->licence_id === $licence->id, 404);
+
+        $activation->unblock($device, (int) $request->user()?->getAuthIdentifier());
+
+        return back()->with('success', "{$device->name} can sell again.");
+    }
 }

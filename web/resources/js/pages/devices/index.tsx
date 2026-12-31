@@ -289,6 +289,25 @@ export default function Devices({ licence, branches, devices }: Props) {
                                             </Badge>
                                         </td>
                                         <td className="p-3 text-right">
+                                            {d.status === 'blocked' && (
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        router.post(
+                                                            DeviceController.unblock.url(
+                                                                d.id,
+                                                            ),
+                                                            {},
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    Unblock
+                                                </Button>
+                                            )}
                                             {d.status === 'active' && (
                                                 <Button
                                                     variant="outline"
