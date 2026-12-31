@@ -9,6 +9,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -26,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        // Route-model binding of business data ({product}, {sale}) must see the current business.
+        $middleware->prependToPriorityList(SubstituteBindings::class, SetCurrentBusiness::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Refused codes, blocked tills and plan limits are expected outcomes, not faults.

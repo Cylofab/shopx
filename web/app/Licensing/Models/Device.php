@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $key_fingerprint
  * @property string $status
  * @property Carbon|null $last_seen_at
+ * @property int|null $number
  * @property-read Licence $licence
  */
 class Device extends Model
@@ -30,7 +31,7 @@ class Device extends Model
 
     protected function casts(): array
     {
-        return ['activated_at' => 'datetime', 'last_seen_at' => 'datetime'];
+        return ['activated_at' => 'datetime', 'last_seen_at' => 'datetime', 'number' => 'integer'];
     }
 
     /** @return BelongsTo<Licence, $this> */

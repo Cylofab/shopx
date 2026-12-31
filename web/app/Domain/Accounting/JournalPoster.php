@@ -116,7 +116,9 @@ final class JournalPoster
             throw new InvalidPosting("Entry is not balanced: debits {$debits}, credits {$credits}.");
         }
 
-        if ($date->format('Y-m-d') > now()->format('Y-m-d')) {
+        // "Today" is the business's own day: a sale at 00:30 in Colombo is not in the future.
+        $timezone = (string) (Business::query()->whereKey($this->current->idOrFail())->value('timezone') ?: config('app.timezone'));
+        if ($date->format('Y-m-d') > now($timezone)->format('Y-m-d')) {
             throw new InvalidPosting('Entries cannot be dated in the future.');
         }
 

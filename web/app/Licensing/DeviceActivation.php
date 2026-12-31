@@ -131,13 +131,7 @@ final class DeviceActivation
             throw new LicensingException('This device key is already registered.', 'key_in_use', 409);
         }
 
-        $limitKey = $kind === 'till' ? 'tills' : 'phones';
-        $used = Device::query()->where('licence_id', $licence->id)->where('kind', $kind)->where('status', 'active')->count();
-        if ($used >= (int) ($licence->limits[$limitKey] ?? 0)) {
-            LicenceEvent::log('device.refused_limit', $licence->id, actor: $approverId, details: ['kind' => $kind, 'used' => $used]);
-            $limit = (int) $licence->limits[$limitKey];
-            throw new LicensingException("This licence allows {$limit} {$kind}".($limit === 1 ? '' : 's').", and {$used} ".($used === 1 ? 'is' : 'are')." in use. Buy another {$kind}, or block one you no longer use.", 'limit_reached', 402);
-        }
+        $this->assertSeatFree($licence, $kind, $approverId);
 
         $device = Device::query()->create([
             'licence_id' => $licence->id,
@@ -148,10 +142,63 @@ final class DeviceActivation
             'key_fingerprint' => $key->fingerprint(),
             'status' => 'active',
             'activated_at' => Carbon::now(),
+            'number' => $this->nextNumber($licence),
         ]);
         LicenceEvent::log('device.activated', $licence->id, $device->id, $approverId, ['branch_id' => $branchId, 'name' => $name, 'kind' => $kind]);
 
         return $device;
+    }
+
+    /** Let a blocked device work again. It needs a free seat, like a new one. */
+    public function unblock(Device $device, ?int $approverId): void
+    {
+        DB::transaction(function () use ($device, $approverId) {
+            $licence = Licence::query()->whereKey($device->licence_id)->lockForUpdate()->firstOrFail();
+            $device = Device::query()->whereKey($device->id)->lockForUpdate()->firstOrFail();
+            if ($device->status !== 'blocked') {
+                throw new LicensingException('Only a blocked device can be unblocked.', 'not_blocked');
+            }
+            $this->assertSeatFree($licence, $device->kind, $approverId);
+            $device->forceFill(['status' => 'active'])->save();
+            LicenceEvent::log('device.unblocked', $licence->id, $device->id, $approverId);
+        });
+    }
+
+    /** Short number for receipt numbers; given lazily to devices activated before numbers existed. */
+    public function ensureNumber(Device $device): int
+    {
+        if ($device->number !== null) {
+            return $device->number;
+        }
+
+        return DB::transaction(function () use ($device) {
+            $licence = Licence::query()->whereKey($device->licence_id)->lockForUpdate()->firstOrFail();
+            $fresh = Device::query()->whereKey($device->id)->firstOrFail();
+            if ($fresh->number === null) {
+                $fresh->forceFill(['number' => $this->nextNumber($licence)])->save();
+            }
+            $device->number = $fresh->number;
+
+            return (int) $fresh->number;
+        });
+    }
+
+    /** Call with the licence row locked. */
+    private function nextNumber(Licence $licence): int
+    {
+        return (int) Device::query()->where('licence_id', $licence->id)->max('number') + 1;
+    }
+
+    /** Call with the licence row locked, so two approvals cannot both take the last seat. */
+    private function assertSeatFree(Licence $licence, string $kind, ?int $approverId): void
+    {
+        $limitKey = $kind === 'till' ? 'tills' : 'phones';
+        $used = Device::query()->where('licence_id', $licence->id)->where('kind', $kind)->where('status', 'active')->count();
+        $limit = (int) ($licence->limits[$limitKey] ?? 0);
+        if ($used >= $limit) {
+            LicenceEvent::log('device.refused_limit', $licence->id, actor: $approverId, details: ['kind' => $kind, 'used' => $used]);
+            throw new LicensingException("This licence allows {$limit} {$kind}".($limit === 1 ? '' : 's').", and {$used} ".($used === 1 ? 'is' : 'are')." in use. Buy another {$kind}, or block one you no longer use.", 'limit_reached', 402);
+        }
     }
 
     public static function hashCode(string $code): string
