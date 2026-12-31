@@ -73,6 +73,12 @@ final class DeviceActivation
             }
 
             $device = $this->createDevice($licence, $request->public_key, $request->kind, $branchId, $name, $approverId);
+            // The till said which version it runs when it asked; keep it so the devices page shows it before the first renewal.
+            $info = $request->getAttribute('device_info');
+            $version = is_array($info) && is_string($info['app_version'] ?? null) ? $info['app_version'] : null;
+            if ($version !== null) {
+                $device->forceFill(['app_version' => $version])->save();
+            }
             $request->update(['status' => 'approved', 'device_id' => $device->id, 'approved_by' => $approverId]);
 
             return ['device' => $device, 'pass' => $this->passes->issue($licence, $device)];

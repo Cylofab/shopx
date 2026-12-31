@@ -101,6 +101,8 @@ class DeviceActivationTest extends TestCase
         $device = Device::query()->findOrFail($deviceId);
         $this->assertSame($device->key_fingerprint, $payload['key_fingerprint']);
         $this->assertSame($this->branch->id, $payload['branch_id']);
+        // The version the till sent with its request shows before the first renewal.
+        $this->assertSame('0.1.0', $device->getAttribute('app_version'));
         $this->assertSame('starter', $payload['plan']);
         $this->assertSame(1, $payload['limits']['tills']);
 
