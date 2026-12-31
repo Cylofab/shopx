@@ -1,0 +1,9 @@
+domains:
+  - shopx
+secured: true
+services:
+  - postgres
+workers:
+  - queue
+  - schedule
+  - vite
