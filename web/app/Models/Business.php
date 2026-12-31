@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string $slug
  * @property string $currency
+ * @property string $timezone
+ * @property string|null $vat_number
+ * @property int $catalog_version
  */
 class Business extends Model
 {
