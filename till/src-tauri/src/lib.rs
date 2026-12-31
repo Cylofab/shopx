@@ -6,12 +6,15 @@ mod core;
 mod error;
 mod identity;
 mod licence;
+mod money;
+mod pos;
 mod secrets;
 mod store;
 
 use crate::api::{ActivationStarted, LicenceServer};
 use crate::core::{LicenceStatus, TillCore};
 use crate::error::{CoreError, Result};
+use crate::pos::{CartLine, Payment, Quote, Receipt, Sellable, ShopInfo, SyncStatus};
 use crate::secrets::OsKeyring;
 use serde::Serialize;
 use tauri::{Manager, State};
@@ -109,6 +112,55 @@ async fn renew_pass(core: State<'_, TillCore>) -> Result<LicenceStatus> {
     core.status(chrono::Utc::now())
 }
 
+#[tauri::command]
+fn shop_info(core: State<'_, TillCore>) -> Result<Option<ShopInfo>> {
+    core.pos(pos::shop)
+}
+
+/// A scanned barcode or typed product code.
+#[tauri::command]
+fn catalog_lookup(core: State<'_, TillCore>, code: String) -> Result<Option<Sellable>> {
+    core.pos(|c| pos::lookup(c, &code))
+}
+
+#[tauri::command]
+fn catalog_search(core: State<'_, TillCore>, text: String) -> Result<Vec<Sellable>> {
+    core.pos(|c| pos::search(c, &text, 30))
+}
+
+/// Prices and totals for the bill on screen, worked out by the core.
+#[tauri::command]
+fn quote_cart(core: State<'_, TillCore>, lines: Vec<CartLine>) -> Result<Quote> {
+    core.pos(|c| pos::quote(c, &lines, chrono::Utc::now()))
+}
+
+#[tauri::command]
+fn complete_sale(
+    core: State<'_, TillCore>,
+    lines: Vec<CartLine>,
+    payments: Vec<Payment>,
+) -> Result<Receipt> {
+    core.complete_sale(&lines, &payments, chrono::Utc::now())
+}
+
+#[tauri::command]
+fn last_receipt(core: State<'_, TillCore>) -> Result<Option<Receipt>> {
+    core.pos(pos::last_receipt)
+}
+
+#[tauri::command]
+fn sync_status(core: State<'_, TillCore>) -> Result<SyncStatus> {
+    core.pos(|c| pos::sync_status(c, chrono::Utc::now()))
+}
+
+#[tauri::command]
+async fn sync_now(core: State<'_, TillCore>) -> Result<SyncStatus> {
+    let url = core.server_url()?.ok_or(CoreError::NotActivated)?;
+    let device_id = core.device_id()?.ok_or(CoreError::NotActivated)?;
+    let server = LicenceServer::new(&url)?;
+    core.sync(&server, &device_id).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -129,6 +181,14 @@ pub fn run() {
             offline_request_code,
             enter_response_code,
             renew_pass,
+            shop_info,
+            catalog_lookup,
+            catalog_search,
+            quote_cart,
+            complete_sale,
+            last_receipt,
+            sync_status,
+            sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -240,5 +300,131 @@ mod live_tests {
             "offline OK: {} device {}",
             pass.licence_number, pass.device_id
         );
+    }
+
+    /// Phase 2 exit test: "a till sells 500 bills with internet off, then
+    /// syncs with no loss or duplicate". The first batch is delivered but its
+    /// reply is thrown away, as if the network dropped, so the server sees
+    /// 100 of the sales twice. Check the server afterwards: exactly 500 sales
+    /// for this till, stock and journals balanced.
+    #[test]
+    #[ignore]
+    fn live_500_offline_sales() {
+        use crate::pos::{CartLine, Payment};
+        let url = std::env::var("SHOPX_E2E_URL").expect("SHOPX_E2E_URL");
+        let key = std::env::var("SHOPX_E2E_VENDOR_KEY").expect("SHOPX_E2E_VENDOR_KEY");
+        let code_file = std::env::var("SHOPX_E2E_CODE_FILE").expect("SHOPX_E2E_CODE_FILE");
+        let dir = tempfile::tempdir().unwrap();
+        let core = TillCore::open(
+            &dir.path().join("t.db"),
+            &MemoryStore::default(),
+            Some(&key),
+        )
+        .unwrap();
+        let server = LicenceServer::new(&url).unwrap();
+
+        tauri::async_runtime::block_on(async {
+            let started = server
+                .start_activation(core.identity(), device_info_json())
+                .await
+                .unwrap();
+            core.remember_activation(&url, &started.request_id).unwrap();
+            std::fs::write(&code_file, &started.code).unwrap();
+            println!("activation code {}", started.code);
+            let mut activated = false;
+            for _ in 0..180 {
+                let poll = server.poll_activation(&started.request_id).await.unwrap();
+                if let (true, Some(pass)) = (poll.status == "approved", poll.pass) {
+                    core.accept_pass(&pass, None).unwrap();
+                    activated = true;
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            assert!(activated, "not approved within 3 minutes");
+            let device_id = core.device_id().unwrap().unwrap();
+
+            // Online once: download the catalog.
+            let st = core.sync(&server, &device_id).await.unwrap();
+            assert!(st.catalog_items > 0, "the business has no products to sell");
+            let items: Vec<(String, bool)> = core
+                .pos(|c| {
+                    let mut stmt = c.prepare("SELECT variant_id, allows_fraction FROM catalog_items WHERE is_active = 1 ORDER BY name")?;
+                    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+                })
+                .unwrap();
+
+            // Offline: 500 bills, no network calls at all.
+            let started_at = std::time::Instant::now();
+            let mut expected_total = 0i64;
+            for i in 0..500usize {
+                let (a, a_frac) = &items[i % items.len()];
+                let (b, _) = &items[(i + 1) % items.len()];
+                let mut lines = vec![CartLine {
+                    variant_id: a.clone(),
+                    product_unit_id: None,
+                    qty_milli: if *a_frac {
+                        1250
+                    } else {
+                        1000 * (1 + (i as i64 % 3))
+                    },
+                }];
+                if b != a {
+                    lines.push(CartLine {
+                        variant_id: b.clone(),
+                        product_unit_id: None,
+                        qty_milli: 1000,
+                    });
+                }
+                let quote = core
+                    .pos(|c| crate::pos::quote(c, &lines, chrono::Utc::now()))
+                    .unwrap();
+                let pay = if i % 4 == 0 {
+                    vec![Payment {
+                        method: "card".into(),
+                        amount_minor: quote.total_minor,
+                    }]
+                } else {
+                    vec![Payment {
+                        method: "cash".into(),
+                        amount_minor: quote.total_minor.div_euclid(10_000) * 10_000 + 10_000,
+                    }]
+                };
+                let r = core
+                    .complete_sale(&lines, &pay, chrono::Utc::now())
+                    .unwrap();
+                expected_total += r.total_minor;
+            }
+            println!(
+                "500 offline sales in {:?}, total {}",
+                started_at.elapsed(),
+                crate::money::format(expected_total)
+            );
+            assert_eq!(
+                core.pos(|c| crate::pos::sync_status(c, chrono::Utc::now()))
+                    .unwrap()
+                    .unsent,
+                500
+            );
+
+            // Back online. The first batch arrives but the reply is lost.
+            let first: Vec<serde_json::Value> = core
+                .pos(|c| crate::pos::outbox_batch(c, "", 100))
+                .unwrap()
+                .into_iter()
+                .map(|(_, p)| p)
+                .collect();
+            let lost = server
+                .push_sales(core.identity(), &device_id, &first)
+                .await
+                .unwrap();
+            assert!(lost.iter().all(|r| r.status == "accepted"), "{lost:?}");
+
+            // A normal sync sends everything again, those 100 included.
+            let st = core.sync(&server, &device_id).await.unwrap();
+            assert_eq!(st.unsent, 0, "{:?}", st.last_error);
+            println!("live 500 OK: device {device_id} expected_total_minor={expected_total}");
+        });
     }
 }

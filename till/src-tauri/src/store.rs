@@ -74,7 +74,12 @@ impl LocalStore {
              );
              CREATE INDEX IF NOT EXISTS outbox_unsent ON outbox(sent_at) WHERE sent_at IS NULL;",
         )?;
+        self.conn.execute_batch(crate::pos::SCHEMA)?;
         Ok(())
+    }
+
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     pub fn get(&self, key: &str) -> Result<Option<String>> {

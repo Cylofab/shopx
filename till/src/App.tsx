@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import type { LicenceState } from "@shopx/shared";
-import { core, type ActivationStarted, type DeviceInfo, type TillLicenceStatus } from "./tauri";
+import { core, pos, type ActivationStarted, type DeviceInfo, type ShopInfo, type SyncStatus, type TillLicenceStatus } from "./tauri";
+import { SaleScreen } from "./SaleScreen";
 import "./app.css";
 
 const DEFAULT_SERVER = import.meta.env.VITE_SHOPX_SERVER_URL ?? "http://localhost:8000";
 const RENEW_EVERY_MS = 6 * 60 * 60 * 1000;
+const SYNC_EVERY_MS = 30 * 1000;
 
 const stateLabel: Record<LicenceState, string> = {
   active: "Active",
@@ -34,12 +36,18 @@ export default function App() {
   const online = useOnline();
   const [status, setStatus] = useState<TillLicenceStatus | null>(null);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
+  const [shop, setShop] = useState<ShopInfo | null>(null);
+  const [sync, setSync] = useState<SyncStatus | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [tab, setTab] = useState<"sell" | "licence">("sell");
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       setStatus(await core.licenceStatus());
       setDevice(await core.deviceInfo());
+      setShop(await pos.shopInfo());
+      setSync(await pos.syncStatus());
     } catch (e) {
       setError(String(e));
     }
@@ -60,16 +68,59 @@ export default function App() {
     return () => clearInterval(t);
   }, [online, activated]);
 
+  // Send finished sales and fetch product changes. Offline, sales simply wait.
+  const syncNow = useCallback(async () => {
+    setSyncing(true);
+    try {
+      setSync(await pos.syncNow());
+      setShop(await pos.shopInfo());
+    } catch {
+      setSync(await pos.syncStatus().catch(() => null));
+    } finally {
+      setSyncing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!online || !activated) return;
+    void syncNow();
+    const t = setInterval(syncNow, SYNC_EVERY_MS);
+    return () => clearInterval(t);
+  }, [online, activated, syncNow]);
+
+  const afterSale = useCallback(() => {
+    void pos.syncStatus().then(setSync);
+    if (navigator.onLine) void syncNow();
+  }, [syncNow]);
+
   return (
     <div className="shell">
       <header className="topbar">
         <strong>ShopX Till</strong>
+        {shop && <span className="muted">{shop.business_name} · {shop.device_name}</span>}
         {status && <span className={`pill state-${status.state}`}>{stateLabel[status.state]}</span>}
         <span className={`pill ${online ? "online" : "offline"}`}>{online ? "Online" : "Offline"}</span>
+        {activated && sync && (
+          <span className={`pill ${sync.unsent === 0 ? "online" : sync.failing > 0 ? "state-limited" : "state-warning"}`} title={sync.last_error ?? undefined}>
+            {sync.unsent === 0 ? "All sales sent" : `${sync.unsent} sale${sync.unsent === 1 ? "" : "s"} to send`}
+          </span>
+        )}
+        <span className="spacer" />
+        {activated && (
+          <>
+            <span className="muted">Today: {sync?.today_count ?? 0} bills</span>
+            <button className="secondary small" disabled={!online || syncing} onClick={syncNow}>
+              {syncing ? "Syncing…" : "Sync now"}
+            </button>
+            <button className="secondary small" onClick={() => setTab(tab === "sell" ? "licence" : "sell")}>
+              {tab === "sell" ? "Licence" : "Back to selling"}
+            </button>
+          </>
+        )}
         {device && <span className="muted">v{device.app_version}</span>}
       </header>
 
-      <main className="content">
+      <main className={activated && tab === "sell" && shop ? "content wide" : "content"}>
         {error && <p className="error">{error}</p>}
         {status === null ? (
           <p className="muted">Starting…</p>
@@ -77,15 +128,30 @@ export default function App() {
           <Activation
             defaultServer={device?.server_url ?? DEFAULT_SERVER}
             online={online}
-            onActivated={setStatus}
+            onActivated={(s) => {
+              setStatus(s);
+              void syncNow();
+            }}
             message={status.message}
           />
-        ) : (
+        ) : tab === "licence" ? (
           <LicenceCard status={status} online={online} onRenew={setStatus} />
+        ) : shop === null ? (
+          <section className="card">
+            <h1>Download the shop's products</h1>
+            <p className="muted">This till is activated. It needs the product list once before it can sell; after that it sells with or without internet.</p>
+            <button disabled={!online || syncing} onClick={syncNow}>
+              {syncing ? "Downloading…" : "Download products"}
+            </button>
+            {sync?.last_error && <p className="error">{sync.last_error}</p>}
+          </section>
+        ) : (
+          <SaleScreen shop={shop} canSell={status.can_sell} onSold={afterSale} />
         )}
+        {status && activated && !status.can_sell && tab === "sell" && <p className="error">{status.message}</p>}
       </main>
 
-      {device && <footer className="muted footer">Device {device.fingerprint.slice(0, 16)}</footer>}
+      {device && <footer className="muted footer">Device {device.fingerprint.slice(0, 16)}{sync?.last_sync_at && ` · last sync ${new Date(sync.last_sync_at).toLocaleTimeString()}`}{sync && ` · ${sync.catalog_items} products`}</footer>}
     </div>
   );
 }
@@ -236,7 +302,6 @@ function LicenceCard({
         Check licence now
       </button>
       {error && <p className="error">{error}</p>}
-      <p className="muted">The sale screen arrives in phase 2.</p>
     </section>
   );
 }

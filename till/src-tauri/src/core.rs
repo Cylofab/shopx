@@ -1,14 +1,17 @@
 //! The till's protected core: identity, local store and licence state,
 //! behind one type the Tauri commands share.
 
+use crate::api::LicenceServer;
 use crate::error::{CoreError, Result};
 use crate::identity::DeviceIdentity;
 use crate::licence::{self, PassPayload, State};
+use crate::pos::{self, CartLine, Payment, Receipt, SyncStatus};
 use crate::secrets::SecretStore;
 use crate::store::LocalStore;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use chrono::{DateTime, Utc};
+use rusqlite::Connection;
 use serde::Serialize;
 use std::path::Path;
 use std::sync::Mutex;
@@ -123,6 +126,62 @@ impl TillCore {
             Ok(())
         })?;
         Ok(pass)
+    }
+
+    /// Run something against the local database.
+    pub fn pos<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        self.with_store(|s| f(s.conn()))
+    }
+
+    /// Finish a sale, if the licence allows selling. Works with no network.
+    pub fn complete_sale(
+        &self,
+        lines: &[CartLine],
+        payments: &[Payment],
+        now: DateTime<Utc>,
+    ) -> Result<Receipt> {
+        let status = self.status(now)?;
+        if !status.can_sell {
+            return Err(CoreError::CannotSell(status.message));
+        }
+        self.pos(|c| pos::complete_sale(c, lines, payments, now))
+    }
+
+    /// Send every unsent sale, then fetch catalog changes. Sales go first, so
+    /// a till that has just been blocked still delivers what it sold.
+    pub async fn sync(&self, server: &LicenceServer, device_id: &str) -> Result<SyncStatus> {
+        let result = self.sync_inner(server, device_id).await;
+        let error = result.as_ref().err().map(|e| e.to_string());
+        self.pos(|c| pos::record_sync(c, error.as_deref(), Utc::now()))?;
+        result?;
+        self.pos(|c| pos::sync_status(c, Utc::now()))
+    }
+
+    async fn sync_inner(&self, server: &LicenceServer, device_id: &str) -> Result<()> {
+        let mut after = String::new();
+        loop {
+            let batch = self.pos(|c| pos::outbox_batch(c, &after, 100))?;
+            let Some((last, _)) = batch.last() else {
+                break;
+            };
+            after = last.clone();
+            let payloads: Vec<serde_json::Value> = batch.into_iter().map(|(_, p)| p).collect();
+            let results = server
+                .push_sales(&self.identity, device_id, &payloads)
+                .await?;
+            self.pos(|c| pos::mark_results(c, &results, Utc::now()))?;
+        }
+        loop {
+            let since = self.pos(pos::catalog_version)?;
+            let page = server
+                .pull_catalog(&self.identity, device_id, since, 1000)
+                .await?;
+            self.pos(|c| pos::apply_catalog_page(c, &page))?;
+            if !page.has_more || page.version <= since {
+                break;
+            }
+        }
+        Ok(())
     }
 
     pub fn status(&self, now: DateTime<Utc>) -> Result<LicenceStatus> {

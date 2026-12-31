@@ -1,8 +1,10 @@
-//! Calls to the licence server. Sends only device id, licence data and app
-//! version, never sales or customer details.
+//! Calls to the ShopX server: licence checks (device id, licence data and app
+//! version only), catalog downloads, and finished sales from the outbox.
+//! Every call after activation is signed with the device key.
 
 use crate::error::{CoreError, Result};
 use crate::identity::DeviceIdentity;
+use crate::pos::{CatalogPage, SaleResult};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -94,10 +96,15 @@ impl LicenceServer {
         Self::read(res).await
     }
 
-    pub async fn renew(&self, identity: &DeviceIdentity, device_id: &str) -> Result<Renewed> {
-        let path = "/api/till/pass/renew";
-        let body =
-            serde_json::to_vec(&serde_json::json!({ "app_version": env!("CARGO_PKG_VERSION") }))?;
+    /// A request signed with the device key (see VerifyDeviceSignature.php).
+    async fn signed_post<T: for<'de> Deserialize<'de>>(
+        &self,
+        identity: &DeviceIdentity,
+        device_id: &str,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Result<T> {
+        let body = serde_json::to_vec(body)?;
         let ts = chrono::Utc::now().timestamp();
         let nonce = uuid::Uuid::new_v4().simple().to_string();
         let sig = identity.sign_request("POST", path, ts, &nonce, &body);
@@ -114,5 +121,54 @@ impl LicenceServer {
             .send()
             .await?;
         Self::read(res).await
+    }
+
+    pub async fn renew(&self, identity: &DeviceIdentity, device_id: &str) -> Result<Renewed> {
+        self.signed_post(
+            identity,
+            device_id,
+            "/api/till/pass/renew",
+            &serde_json::json!({ "app_version": env!("CARGO_PKG_VERSION") }),
+        )
+        .await
+    }
+
+    /// Catalog changes after `since`. Sales never travel this way.
+    pub async fn pull_catalog(
+        &self,
+        identity: &DeviceIdentity,
+        device_id: &str,
+        since: i64,
+        limit: i64,
+    ) -> Result<CatalogPage> {
+        self.signed_post(
+            identity,
+            device_id,
+            "/api/till/catalog",
+            &serde_json::json!({ "since": since, "limit": limit }),
+        )
+        .await
+    }
+
+    /// Finished sales from the outbox; one result per sale.
+    pub async fn push_sales(
+        &self,
+        identity: &DeviceIdentity,
+        device_id: &str,
+        sales: &[serde_json::Value],
+    ) -> Result<Vec<SaleResult>> {
+        #[derive(Deserialize)]
+        struct Results {
+            results: Vec<SaleResult>,
+        }
+        let r: Results = self
+            .signed_post(
+                identity,
+                device_id,
+                "/api/till/sales",
+                &serde_json::json!({ "sales": sales }),
+            )
+            .await?;
+        Ok(r.results)
     }
 }

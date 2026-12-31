@@ -17,6 +17,10 @@ pub enum CoreError {
     #[error("not activated yet")]
     NotActivated,
     #[error("{0}")]
+    Sale(String),
+    #[error("selling is paused: {0}")]
+    CannotSell(String),
+    #[error("{0}")]
     Other(String),
 }
 

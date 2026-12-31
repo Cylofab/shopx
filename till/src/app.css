@@ -34,3 +34,56 @@ button.link { background: none; color: #334155; text-decoration: underline; padd
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
 .facts dt { color: #64748b; }
 .facts dd { margin: 0; text-transform: capitalize; }
+
+/* ---- Selling ---- */
+.spacer { flex: 1; }
+button.small { padding: 6px 10px; font-size: 13px; }
+button.secondary { background: #e2e8f0; color: #0f172a; }
+button.big { padding: 16px; font-size: 18px; font-weight: 600; }
+.content.wide { display: block; padding: 16px; }
+.sale { display: grid; grid-template-columns: 1fr 340px; gap: 16px; height: calc(100vh - 110px); }
+.sale-left { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.sale-right { display: flex; flex-direction: column; gap: 12px; }
+.scan { display: flex; gap: 8px; }
+.scan input { flex: 1; font-size: 18px; padding: 12px; }
+.results { list-style: none; margin: 0; padding: 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; max-height: 260px; overflow: auto; }
+.result { width: 100%; display: grid; grid-template-columns: 1fr auto auto; gap: 12px; background: #fff; color: inherit; border-radius: 0; text-align: left; border-bottom: 1px solid #f1f5f9; }
+.result:hover { background: #f1f5f9; }
+.cart { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; overflow: auto; display: block; flex: 1; }
+.cart thead, .cart tbody { display: table; width: 100%; table-layout: fixed; }
+.cart th, .cart td { padding: 10px; border-bottom: 1px solid #f1f5f9; text-align: left; }
+.cart th:nth-child(1) { width: 45%; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.empty { text-align: center !important; padding: 40px !important; }
+.qty { width: 80px; text-align: right; padding: 4px 6px; }
+.total-box { background: #0f172a; color: #fff; border-radius: 12px; padding: 18px; }
+.total-box .muted { color: #94a3b8; }
+.total { font: 700 40px/1.1 system-ui, sans-serif; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.pay { display: grid; gap: 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }
+.pay form { display: grid; gap: 10px; }
+.methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.methods .on { background: var(--primary); }
+.quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sale-done { display: flex; gap: 24px; justify-content: center; align-items: flex-start; }
+.sale-done-actions { display: grid; gap: 12px; width: 260px; }
+.change { font-size: 22px; }
+
+/* ---- Receipt (screen preview and 80 mm print) ---- */
+.receipt { width: 300px; background: #fff; color: #000; padding: 14px; font: 12px/1.4 ui-monospace, "Courier New", monospace; border: 1px dashed #cbd5e1; }
+.receipt header { text-align: center; margin-bottom: 8px; }
+.receipt .doc { margin-top: 6px; font-weight: 700; letter-spacing: 2px; }
+.receipt .meta { display: grid; border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 4px 0; margin-bottom: 6px; }
+.receipt table { width: 100%; border-collapse: collapse; }
+.receipt td { vertical-align: top; padding: 2px 0; }
+.receipt .muted { color: #333; }
+.receipt dl { display: grid; grid-template-columns: 1fr auto; margin: 6px 0 0; border-top: 1px dashed #000; padding-top: 4px; }
+.receipt dd { margin: 0; text-align: right; }
+.receipt .grand { font-weight: 700; font-size: 14px; }
+.receipt .contents { display: contents; }
+.receipt footer { text-align: center; margin-top: 10px; }
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  body * { visibility: hidden; }
+  .receipt, .receipt * { visibility: visible; }
+  .receipt { position: absolute; left: 0; top: 0; width: 72mm; border: 0; padding: 2mm; }
+}
